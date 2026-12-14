@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobMate AI — Your AI-Powered Career Companion</title>
+  <link rel="stylesheet" href="/static/styles/main.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">JM</span>
+        <span>JobMate AI</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#technology">Technology</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="/login" class="btn btn-outline btn-sm">Login</a>
+        <a href="/signup" class="btn btn-outline btn-sm">Get Started</a>
+        <a href="/demo" class="btn btn-primary btn-sm">Try Demo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <span class="pill">MVP v1.1 • Built for Early-Career & GenAI Roles</span>
+        <h1>Your AI-powered career companion.</h1>
+        <p class="muted" style="font-size: 1.06rem; max-width: 560px;">
+          Discover relevant jobs from permitted sources, understand how well your resume matches
+          a role, draft tailored applications with mandatory human approval, and practise realistic
+          mock interviews with structured rubric feedback.
+        </p>
+        <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px;">
+          <a href="/demo" class="btn btn-primary">Try Live Demo</a>
+          <a href="/signup" class="btn btn-outline">Create Free Account</a>
+        </div>
+      </div>
+
+      <div class="card" aria-label="Product preview">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <strong>Career & Interview Snapshot</strong>
+          <span class="pill pill-success">Human-in-the-Loop</span>
+        </div>
+        <div style="background: var(--surface-alt); border-radius: 10px; padding: 14px; margin-bottom: 12px;">
+          <div style="font-size: 0.85rem;" class="muted">Resume-Job Match</div>
+          <div style="font-size: 1.35rem; font-weight: 800;">84 / 100 — Junior GenAI Engineer</div>
+          <div style="font-size: 0.88rem; margin-top: 4px;">
+            Strong overlap: Python, FastAPI, RAG, Pydantic.<br />
+            Suggested improvement: Add Docker deployment details.
+          </div>
+        </div>
+        <div style="background: #f0fdf4; border-radius: 10px; padding: 14px;">
+          <div style="font-size: 0.85rem;" class="muted">AI Interviewer Rubric</div>
+          <div style="font-size: 1.15rem; font-weight: 700;">4.2 / 5.0 Average Across 6 Dimensions</div>
+          <div style="font-size: 0.88rem; margin-top: 4px;">
+            Actionable feedback, learning-aid examples, and personalised study plan.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <h2 class="section-title">Everything you need in one workspace</h2>
+      <p class="muted">Automate research, analysis, drafting, and practice while staying in full control.</p>
+      <div class="grid-3" style="margin-top: 20px;">
+        <div class="card">
+          <h3>AI Job Discovery</h3>
+          <p class="muted">Retrieves roles from permitted public APIs and user-provided descriptions, deduplicates listings, and scores relevance.</p>
+        </div>
+        <div class="card">
+          <h3>Resume & JD Matching</h3>
+          <p class="muted">Scores skill overlap, separates missing skills from weakly evidenced skills, and never invents experience.</p>
+        </div>
+        <div class="card">
+          <h3>Application Drafts</h3>
+          <p class="muted">Generates tailored cover letters and role answers grounded strictly in your profile, gated by explicit approval.</p>
+        </div>
+        <div class="card">
+          <h3>AI Mock Interviews</h3>
+          <p class="muted">Role-specific technical, RAG, Python, project, and behavioural questions with adaptive follow-ups and optional voice input.</p>
+        </div>
+        <div class="card">
+          <h3>Feedback & Analytics</h3>
+          <p class="muted">Evaluates answers on a 6-dimension rubric (1–5) and tracks improvement trends and study plans.</p>
+        </div>
+        <div class="card">
+          <h3>Application Tracker</h3>
+          <p class="muted">Tracks statuses from Discovered to Offer with audit logs, rolling daily submission caps, and notifications.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="how-it-works" class="section">
+      <h2 class="section-title">How It Works</h2>
+      <div class="grid-4" style="margin-top: 18px;">
+        <div class="card">
+          <span class="pill">Step 1</span>
+          <h4>Profile or Demo</h4>
+          <p class="muted">Try the isolated public demo immediately or sign up and upload your resume.</p>
+        </div>
+        <div class="card">
+          <span class="pill">Step 2</span>
+          <h4>Find & Match</h4>
+          <p class="muted">Discover permitted jobs and inspect explainable skill-gap analysis.</p>
+        </div>
+        <div class="card">
+          <span class="pill">Step 3</span>
+          <h4>Draft & Approve</h4>
+          <p class="muted">Review AI-generated cover letters, approve accuracy, and apply safely.</p>
+        </div>
+        <div class="card">
+          <span class="pill">Step 4</span>
+          <h4>Practise & Improve</h4>
+          <p class="muted">Complete mock interviews and follow your personalised study plan.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="technology" class="section">
+      <h2 class="section-title">Architecture & Stack</h2>
+      <p class="muted">Modular layers separating API, stateful AI workflows, persistence, and UI.</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px;">
+        <span class="pill">Python 3</span>
+        <span class="pill">FastAPI</span>
+        <span class="pill">LangGraph-Style StateGraph</span>
+        <span class="pill">Gemini API / Ollama / Safe Fallback</span>
+        <span class="pill">Pydantic v2</span>
+        <span class="pill">Supabase PostgreSQL + RLS / SQLite</span>
+        <span class="pill">GitHub Actions Scheduler</span>
+        <span class="pill">Pytest</span>
+      </div>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid var(--border); background: var(--surface); margin-top: 40px; padding: 26px 0;">
+    <div class="container" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px; font-size: 0.9rem;">
+      <div>
+        <strong>JobMate AI</strong> — Ethical, human-in-the-loop career assistant MVP.
+      </div>
+      <div style="display: flex; gap: 18px; flex-wrap: wrap;">
+        <a href="#features">About</a>
+        <a href="/docs">API Docs</a>
+        <a href="/demo">Public Demo</a>
+        <a href="#technology">Privacy & Responsible AI</a>
+        <a href="/login">Contact / Account</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

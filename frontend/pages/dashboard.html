@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — JobMate AI</title>
+  <link rel="stylesheet" href="/static/styles/main.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner" style="max-width: 100%; padding: 8px 20px;">
+      <a href="/" class="brand">
+        <span class="brand-badge">JM</span>
+        <span>JobMate AI</span>
+      </a>
+      <div class="nav-actions">
+        <span id="user-badge" class="pill">Loading...</span>
+        <button id="btn-logout" class="btn btn-outline btn-sm" type="button">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-shell">
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <button class="side-btn active" data-tab="overview">Dashboard</button>
+      <button class="side-btn" data-tab="jobs">Find Jobs</button>
+      <button class="side-btn" data-tab="applications">Applications</button>
+      <button class="side-btn" data-tab="interviewer">AI Interviewer</button>
+      <button class="side-btn" data-tab="reports">Interview Reports</button>
+      <button class="side-btn" data-tab="profile">My Profile</button>
+      <button class="side-btn" data-tab="settings">Settings &amp; Alerts</button>
+    </aside>
+
+    <main class="dash-main">
+      <div id="dash-alert" class="alert hidden"></div>
+
+      <!-- TAB 1: Overview -->
+      <section id="tab-overview">
+        <h2 style="margin-top: 0;">Career &amp; Interview Dashboard</h2>
+        <div id="overview-cards" class="grid-4"></div>
+        <div class="grid-2" style="margin-top: 18px;">
+          <div class="card">
+            <h3 style="margin-top: 0;">Suggested Next Action</h3>
+            <p id="next-action-text" class="muted"></p>
+            <h4 style="margin-bottom: 8px;">Applications by Status</h4>
+            <div id="status-breakdown"></div>
+          </div>
+          <div class="card">
+            <h3 style="margin-top: 0;">Recent Notifications</h3>
+            <div id="overview-notifs" class="muted">Loading...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Find Jobs -->
+      <section id="tab-jobs" class="hidden">
+        <h2 style="margin-top: 0;">Find &amp; Match Jobs</h2>
+        <div class="card" style="margin-bottom: 18px;">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: end;">
+            <div style="flex: 1; min-width: 220px;">
+              <label for="discover-query">Search Query (Permitted Remotive API + Sample Fallback)</label>
+              <input id="discover-query" type="text" value="python" placeholder="python, ai, backend..." />
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 6px; padding-bottom: 10px;">
+              <input id="discover-live" type="checkbox" checked /> Use live public API
+            </label>
+            <button id="btn-discover-jobs" class="btn btn-primary" type="button">Discover Jobs</button>
+          </div>
+        </div>
+
+        <details class="card" style="margin-bottom: 18px;">
+          <summary style="cursor: pointer; font-weight: 700;">+ Paste a Custom Job Description / URL</summary>
+          <form id="form-manual-job" style="margin-top: 14px;">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="mj-title">Job Title</label>
+                <input id="mj-title" type="text" required placeholder="Junior GenAI Engineer" />
+              </div>
+              <div class="form-group">
+                <label for="mj-company">Company</label>
+                <input id="mj-company" type="text" required placeholder="Acme AI" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="mj-url">Official Job URL (optional)</label>
+                <input id="mj-url" type="url" placeholder="https://company.com/careers/123" />
+              </div>
+              <div class="form-group">
+                <label for="mj-mode">Work Mode</label>
+                <select id="mj-mode">
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="onsite">Onsite</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="mj-desc">Job Description</label>
+              <textarea id="mj-desc" rows="4" required minlength="20" placeholder="Paste the job description..."></textarea>
+            </div>
+            <button class="btn btn-accent" type="submit">Save Job to Catalog</button>
+          </form>
+        </details>
+
+        <div id="match-result-panel" style="margin-bottom: 18px;"></div>
+        <div id="jobs-list" class="grid-2"></div>
+      </section>
+
+      <!-- TAB 3: Applications -->
+      <section id="tab-applications" class="hidden">
+        <h2 style="margin-top: 0;">Application Assistant &amp; Tracker</h2>
+        <div class="alert alert-info">
+          <strong>Human-in-the-Loop Guarantee:</strong> Drafts require your explicit
+          <strong>Approve Draft</strong> confirmation before you can mark an application as submitted.
+        </div>
+        <div id="apps-list"></div>
+      </section>
+
+      <!-- TAB 4: AI Interviewer -->
+      <section id="tab-interviewer" class="hidden">
+        <h2 style="margin-top: 0;">AI Mock Interviewer</h2>
+        <div class="card" style="margin-bottom: 18px;">
+          <form id="form-start-iv" class="grid-3">
+            <div class="form-group">
+              <label for="iv-role">Target Role</label>
+              <input id="iv-role" type="text" required value="Junior Generative AI Engineer" />
+            </div>
+            <div class="form-group">
+              <label for="iv-type">Interview Type</label>
+              <select id="iv-type">
+                <option value="mixed">Mixed Interview</option>
+                <option value="genai_fundamentals">Generative AI Fundamentals</option>
+                <option value="python">Python</option>
+                <option value="rag_vectors">RAG &amp; Vector Databases</option>
+                <option value="ml_dl">ML / Deep Learning</option>
+                <option value="project">Project Discussion</option>
+                <option value="behavioural">Behavioural</option>
+                <option value="technical">Technical</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="iv-diff">Difficulty &amp; Questions</label>
+              <div style="display: flex; gap: 8px;">
+                <select id="iv-diff">
+                  <option value="easy">Easy</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+                <select id="iv-count">
+                  <option value="3">3 Qs</option>
+                  <option value="4" selected>4 Qs</option>
+                  <option value="5">5 Qs</option>
+                </select>
+              </div>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <button class="btn btn-primary" type="submit">Start Mock Interview</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="iv-active-card" class="card hidden">
+          <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <span id="iv-q-pill" class="pill">Question 1</span>
+            <button id="iv-speak-btn" class="btn btn-outline btn-sm hidden" type="button">Speak Question</button>
+          </div>
+          <h3 id="iv-q-text" style="margin: 12px 0;"></h3>
+          <div class="form-group">
+            <label for="iv-answer-box">Your Answer</label>
+            <textarea id="iv-answer-box" rows="5" placeholder="Structure your answer: definition -> project example -> tradeoff..."></textarea>
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button id="iv-submit-ans" class="btn btn-primary" type="button">Submit Answer</button>
+            <button id="iv-mic-btn" class="btn btn-outline hidden" type="button">Voice Input</button>
+            <button id="iv-complete-btn" class="btn btn-accent hidden" type="button">Complete &amp; Generate Final Report</button>
+          </div>
+          <div id="iv-feedback-area" style="margin-top: 16px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: Interview Reports -->
+      <section id="tab-reports" class="hidden">
+        <h2 style="margin-top: 0;">Interview History &amp; Reports</h2>
+        <div id="reports-list"></div>
+      </section>
+
+      <!-- TAB 6: My Profile -->
+      <section id="tab-profile" class="hidden">
+        <h2 style="margin-top: 0;">Candidate Profile &amp; Resume</h2>
+        <div class="grid-2">
+          <form id="form-profile" class="card">
+            <h3 style="margin-top: 0;">Profile Details</h3>
+            <div class="form-group">
+              <label for="prof-name">Full Name</label>
+              <input id="prof-name" type="text" required />
+            </div>
+            <div class="form-group">
+              <label for="prof-location">Location</label>
+              <input id="prof-location" type="text" placeholder="Bengaluru / Remote" />
+            </div>
+            <div class="form-group">
+              <label for="prof-summary">Professional Summary</label>
+              <textarea id="prof-summary" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="prof-skills">Skills (comma-separated)</label>
+              <input id="prof-skills" type="text" placeholder="Python, FastAPI, RAG, Pydantic, Pytest" />
+            </div>
+            <div class="form-group">
+              <label for="prof-proj-name">Primary Project Name</label>
+              <input id="prof-proj-name" type="text" placeholder="DocuQuery RAG Assistant" />
+            </div>
+            <div class="form-group">
+              <label for="prof-proj-desc">Primary Project Description</label>
+              <textarea id="prof-proj-desc" rows="2"></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Save Profile</button>
+          </form>
+
+          <div class="card">
+            <h3 style="margin-top: 0;">Upload Resume (PDF, DOCX, TXT)</h3>
+            <p class="muted" style="font-size: 0.9rem;">
+              Stored privately in your workspace. Extracted suggestions never overwrite confirmed fields automatically.
+            </p>
+            <form id="form-upload-resume">
+              <div class="form-group">
+                <input id="resume-file" type="file" accept=".pdf,.docx,.txt" required />
+              </div>
+              <button class="btn btn-accent" type="submit">Upload &amp; Parse Resume</button>
+            </form>
+            <div id="resume-parse-preview" style="margin-top: 14px;"></div>
+            <h4>Uploaded Resumes</h4>
+            <div id="resumes-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: Settings -->
+      <section id="tab-settings" class="hidden">
+        <h2 style="margin-top: 0;">Settings &amp; Notification Preferences</h2>
+        <div class="card" style="max-width: 640px;">
+          <form id="form-notif-prefs">
+            <label style="display: block; margin-bottom: 10px;">
+              <input id="pref-email-enabled" type="checkbox" /> Enable email notifications
+            </label>
+            <label style="display: block; margin-bottom: 10px;">
+              <input id="pref-draft-ready" type="checkbox" /> Notify when an application draft is ready
+            </label>
+            <label style="display: block; margin-bottom: 10px;">
+              <input id="pref-submission" type="checkbox" /> Notify when a confirmed submission is recorded
+            </label>
+            <label style="display: block; margin-bottom: 14px;">
+              <input id="pref-discovery" type="checkbox" /> Notify on scheduled job discovery matches
+            </label>
+            <button class="btn btn-primary" type="submit">Save Preferences</button>
+          </form>
+          <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border);" />
+          <h4>System Status</h4>
+          <pre id="system-health-pre" style="background: #f8fafc; padding: 12px; border-radius: 8px; overflow: auto;"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { apiRequest, aiModeBadgeHtml, escapeHtml, TokenStore } from "/static/services/api.js";
+
+    if (!TokenStore.get()) {
+      window.location.href = "/login";
+    }
+
+    const alertBox = document.getElementById("dash-alert");
+    function notify(msg, kind = "info") {
+      alertBox.className = `alert alert-${kind}`;
+      alertBox.textContent = msg;
+      alertBox.classList.remove("hidden");
+    }
+
+    const tabs = ["overview", "jobs", "applications", "interviewer", "reports", "profile", "settings"];
+    function switchTab(tab) {
+      tabs.forEach((t) => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll(".side-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+      if (tab === "overview") loadOverview();
+      if (tab === "jobs") loadJobs();
+      if (tab === "applications") loadApplications();
+      if (tab === "reports") loadReports();
+      if (tab === "profile") loadProfile();
+      if (tab === "settings") loadSettings();
+    }
+
+    document.querySelectorAll(".side-btn").forEach((btn) => {
+      btn.onclick = () => switchTab(btn.dataset.tab);
+    });
+
+    document.getElementById("btn-logout").onclick = async () => {
+      await apiRequest("/api/auth/logout", { method: "POST" }).catch(() => {});
+      TokenStore.clear();
+      window.location.href = "/";
+    };
+
+    async function loadMe() {
+      try {
+        const me = await apiRequest("/api/me");
+        document.getElementById("user-badge").textContent = `${me.full_name} (${me.email})`;
+      } catch {
+        TokenStore.clear();
+        window.location.href = "/login";
+      }
+    }
+
+    async function loadOverview() {
+      const [stats, notifs] = await Promise.all([
+        apiRequest("/api/dashboard/analytics"),
+        apiRequest("/api/notifications"),
+      ]);
+      document.getElementById("overview-cards").innerHTML = `
+        <div class="card"><div class="muted">Profile Completion</div><div style="font-size:1.6rem;font-weight:800;">${stats.profile_completion_pct}%</div><div class="progress-track"><div class="progress-fill" style="width:${stats.profile_completion_pct}%"></div></div></div>
+        <div class="card"><div class="muted">Jobs / Matches</div><div style="font-size:1.6rem;font-weight:800;">${stats.jobs_available} / ${stats.matches_completed}</div></div>
+        <div class="card"><div class="muted">Daily Submission Quota</div><div style="font-size:1.6rem;font-weight:800;">${stats.daily_submissions_used} / ${stats.daily_submission_limit}</div></div>
+        <div class="card"><div class="muted">Recent Interview Score</div><div style="font-size:1.6rem;font-weight:800;">${stats.recent_interview_score !== null ? stats.recent_interview_score + " / 5" : "—"}</div></div>
+      `;
+      document.getElementById("next-action-text").textContent = stats.suggested_next_action;
+      const statusEntries = Object.entries(stats.applications_by_status);
+      document.getElementById("status-breakdown").innerHTML = statusEntries.length
+        ? statusEntries.map(([k, v]) => `<span class="pill" style="margin-right:6px;">${escapeHtml(k)}: ${v}</span>`).join("")
+        : '<span class="muted">No applications yet.</span>';
+
+      document.getElementById("overview-notifs").innerHTML = notifs.length
+        ? notifs.slice(0, 5).map((n) => `<div style="border-bottom:1px solid var(--border);padding:8px 0;"><strong>${escapeHtml(n.subject)}</strong><br/><small>${escapeHtml(n.status)} • ${escapeHtml(n.created_at.slice(0, 16))}</small></div>`).join("")
+        : "No notifications logged yet.";
+    }
+
+    async function loadJobs() {
+      const jobs = await apiRequest("/api/jobs");
+      document.getElementById("jobs-list").innerHTML = jobs
+        .map(
+          (j) => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:start;">
+              <div>
+                <h4 style="margin:0;">${escapeHtml(j.title)}</h4>
+                <div class="muted">${escapeHtml(j.company)} • ${escapeHtml(j.location)}</div>
+              </div>
+              <span class="pill">${j.relevance ? j.relevance.relevance_score + "% Fit" : escapeHtml(j.work_mode)}</span>
+            </div>
+            <p class="muted" style="font-size:0.88rem;margin:10px 0;">${escapeHtml(j.description.slice(0, 200))}...</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" data-match-job="${escapeHtml(j.id)}">Analyze Match</button>
+              <button class="btn btn-accent btn-sm" data-draft-job="${escapeHtml(j.id)}">Create Draft</button>
+              ${j.job_url ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(j.job_url)}" target="_blank" rel="noopener">Official Link</a>` : ""}
+            </div>
+          </div>`
+        )
+        .join("");
+
+      document.querySelectorAll("[data-match-job]").forEach((b) => {
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            const m = await apiRequest(`/api/jobs/${b.dataset.matchJob}/match`, { method: "POST" });
+            document.getElementById("match-result-panel").innerHTML = `
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                  <h3 style="margin:0;">Match Analysis: ${escapeHtml(m.job_title)} — ${m.score}/100</h3>
+                  <div>${aiModeBadgeHtml(m.ai_mode)} <span class="pill">${escapeHtml(m.recommendation.toUpperCase())}</span></div>
+                </div>
+                <p>${escapeHtml(m.explanation)}</p>
+                <p><strong>Matching:</strong> ${m.matching_skills.map((s) => `<span class="pill pill-success">${escapeHtml(s)}</span>`).join(" ") || "None"}</p>
+                <p><strong>Weakly Evidenced:</strong> ${m.weakly_evidenced_skills.map((s) => `<span class="pill pill-warn">${escapeHtml(s)}</span>`).join(" ") || "None"}</p>
+                <p><strong>Missing / Unconfirmed:</strong> ${m.missing_skills.map((s) => `<span class="pill pill-danger">${escapeHtml(s)}</span>`).join(" ") || "None"}</p>
+              </div>`;
+          } catch (err) {
+            notify(err.message, "error");
+          } finally {
+            b.disabled = false;
+          }
+        };
+      });
+
+      document.querySelectorAll("[data-draft-job]").forEach((b) => {
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            await apiRequest("/api/applications/draft", {
+              method: "POST",
+              body: { job_id: b.dataset.draftJob },
+            });
+            notify("Application draft created! Review and approve it in the Applications tab.", "success");
+            switchTab("applications");
+          } catch (err) {
+            notify(err.message, "error");
+          } finally {
+            b.disabled = false;
+          }
+        };
+      });
+    }
+
+    document.getElementById("btn-discover-jobs").onclick = async () => {
+      try {
+        const res = await apiRequest("/api/jobs/discover", {
+          method: "POST",
+          body: {
+            query: document.getElementById("discover-query").value || "python",
+            limit: 8,
+            use_live_source: document.getElementById("discover-live").checked,
+          },
+        });
+        notify(`Discovered ${res.discovered_count} jobs via ${res.source_used}.`, "success");
+        loadJobs();
+      } catch (err) {
+        notify(err.message, "error");
+      }
+    };
+
+    document.getElementById("form-manual-job").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await apiRequest("/api/jobs/manual", {
+          method: "POST",
+          body: {
+            title: document.getElementById("mj-title").value,
+            company: document.getElementById("mj-company").value,
+            job_url: document.getElementById("mj-url").value,
+            work_mode: document.getElementById("mj-mode").value,
+            description: document.getElementById("mj-desc").value,
+          },
+        });
+        e.target.reset();
+        notify("Custom job saved.", "success");
+        loadJobs();
+      } catch (err) {
+        notify(err.message, "error");
+      }
+    };
+
+    async function loadApplications() {
+      const apps = await apiRequest("/api/applications");
+      const container = document.getElementById("apps-list");
+      if (!apps.length) {
+        container.innerHTML = '<div class="card">No application drafts yet. Generate one from <strong>Find Jobs</strong>.</div>';
+        return;
+      }
+      container.innerHTML = apps
+        .map(
+          (a) => `
+          <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;">
+              <div>
+                <h3 style="margin:0;">${escapeHtml(a.job_title)} — ${escapeHtml(a.company)}</h3>
+                <small class="muted">Updated ${escapeHtml(a.updated_at.slice(0, 16))}</small>
+              </div>
+              <div>
+                <span class="pill ${a.status === "Applied" ? "pill-success" : ""}">${escapeHtml(a.status)}</span>
+                ${a.approved_at ? '<span class="pill pill-success">Approved</span>' : '<span class="pill pill-warn">Awaiting Approval</span>'}
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:12px;">
+              <label>Cover Letter Draft (editable)</label>
+              <textarea rows="5" data-cl-id="${escapeHtml(a.id)}">${escapeHtml(a.cover_letter)}</textarea>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button class="btn btn-outline btn-sm" data-save-app="${escapeHtml(a.id)}">Save Edits</button>
+              <button class="btn btn-primary btn-sm" data-approve-app="${escapeHtml(a.id)}" ${a.approved_at ? "disabled" : ""}>Approve Draft</button>
+              ${a.job_url ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(a.job_url)}" target="_blank" rel="noopener">Open Official Application Link</a>` : ""}
+              <button class="btn btn-accent btn-sm" data-submit-app="${escapeHtml(a.id)}" ${!a.approved_at || a.submitted_at ? "disabled" : ""}>Record Confirmed Submission</button>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      document.querySelectorAll("[data-save-app]").forEach((b) => {
+        b.onclick = async () => {
+          const id = b.dataset.saveApp;
+          const cl = document.querySelector(`[data-cl-id="${id}"]`).value;
+          await apiRequest(`/api/applications/${id}`, { method: "PATCH", body: { cover_letter: cl } });
+          notify("Application draft updated.", "success");
+        };
+      });
+      document.querySelectorAll("[data-approve-app]").forEach((b) => {
+        b.onclick = async () => {
+          await apiRequest(`/api/applications/${b.dataset.approveApp}/approve`, { method: "POST" });
+          notify("Draft approved! You may now apply via the official link and record submission.", "success");
+          loadApplications();
+        };
+      });
+      document.querySelectorAll("[data-submit-app]").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            await apiRequest(`/api/applications/${b.dataset.submitApp}/record-submission`, {
+              method: "POST",
+              body: { confirmed_accurate: true },
+            });
+            notify("Submission recorded and notification logged.", "success");
+            loadApplications();
+          } catch (err) {
+            notify(err.message, "error");
+          }
+        };
+      });
+    }
+
+    // AI Interviewer State
+    let activeIvId = "";
+    let activeQId = "";
+
+    document.getElementById("form-start-iv").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiRequest("/api/interviews", {
+          method: "POST",
+          body: {
+            target_role: document.getElementById("iv-role").value,
+            interview_type: document.getElementById("iv-type").value,
+            difficulty: document.getElementById("iv-diff").value,
+            question_count: Number(document.getElementById("iv-count").value),
+          },
+        });
+        activeIvId = res.id;
+        document.getElementById("iv-active-card").classList.remove("hidden");
+        document.getElementById("iv-feedback-area").innerHTML = "";
+        document.getElementById("iv-complete-btn").classList.add("hidden");
+        document.getElementById("iv-submit-ans").disabled = false;
+        showActiveQuestion(res.current_question);
+      } catch (err) {
+        notify(err.message, "error");
+      }
+    };
+
+    function showActiveQuestion(q) {
+      activeQId = q.id;
+      document.getElementById("iv-q-pill").textContent = `Question ${q.sequence_number} • ${q.topic}${q.is_followup ? " (Follow-up)" : ""}`;
+      document.getElementById("iv-q-text").textContent = q.question_text;
+      document.getElementById("iv-answer-box").value = "";
+      if ("speechSynthesis" in window) {
+        const sp = document.getElementById("iv-speak-btn");
+        sp.classList.remove("hidden");
+        sp.onclick = () => {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(new SpeechSynthesisUtterance(q.question_text));
+        };
+      }
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const mic = document.getElementById("iv-mic-btn");
+      mic.classList.remove("hidden");
+      mic.onclick = () => {
+        const rec = new SpeechRec();
+        rec.lang = "en-US";
+        rec.onresult = (evt) => {
+          const box = document.getElementById("iv-answer-box");
+          box.value = (box.value ? box.value + " " : "") + evt.results[0][0].transcript;
+        };
+        rec.start();
+      };
+    }
+
+    document.getElementById("iv-submit-ans").onclick = async () => {
+      const text = document.getElementById("iv-answer-box").value.trim();
+      if (text.length < 5) {
+        notify("Please enter at least 5 characters.", "warn");
+        return;
+      }
+      const btn = document.getElementById("iv-submit-ans");
+      btn.disabled = true;
+      try {
+        const res = await apiRequest(`/api/interviews/${activeIvId}/answer`, {
+          method: "POST",
+          body: { question_id: activeQId, answer_text: text },
+        });
+        const fb = res.feedback;
+        document.getElementById("iv-feedback-area").innerHTML = `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;">
+              <strong>Score: ${fb.average_score} / 5.0</strong>
+              ${aiModeBadgeHtml(fb.ai_mode)}
+            </div>
+            <p><strong>Good:</strong> ${escapeHtml(fb.what_was_good)}</p>
+            <p><strong>Improve:</strong> ${escapeHtml(fb.what_was_incorrect_or_missing)} ${escapeHtml(fb.how_to_improve)}</p>
+            <p class="muted"><strong>Learning Aid Example:</strong> ${escapeHtml(fb.example_answer_learning_aid)}</p>
+          </div>`;
+        if (res.next_question) {
+          showActiveQuestion(res.next_question);
+          btn.disabled = false;
+        } else {
+          document.getElementById("iv-complete-btn").classList.remove("hidden");
+        }
+      } catch (err) {
+        notify(err.message, "error");
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById("iv-complete-btn").onclick = async () => {
+      await apiRequest(`/api/interviews/${activeIvId}/complete`, { method: "POST" });
+      notify("Interview completed and report generated!", "success");
+      switchTab("reports");
+    };
+
+    async function loadReports() {
+      const list = await apiRequest("/api/interviews");
+      const el = document.getElementById("reports-list");
+      if (!list.length) {
+        el.innerHTML = '<div class="card">No interviews completed yet. Start one in <strong>AI Interviewer</strong>.</div>';
+        return;
+      }
+      const detailed = await Promise.all(list.map((i) => apiRequest(`/api/interviews/${i.id}`)));
+      el.innerHTML = detailed
+        .map((iv) => {
+          const r = iv.report;
+          return `
+            <div class="card" style="margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <h3 style="margin:0;">${escapeHtml(iv.target_role)} (${escapeHtml(iv.interview_type)})</h3>
+                <span class="pill ${iv.status === "completed" ? "pill-success" : "pill-warn"}">
+                  ${iv.overall_score !== null ? `Score: ${iv.overall_score}/5` : escapeHtml(iv.status)}
+                </span>
+              </div>
+              ${
+                r
+                  ? `<p><strong>Strongest:</strong> ${r.strongest_areas.map(escapeHtml).join(", ")}<br/>
+                     <strong>Focus Areas:</strong> ${r.improvement_areas.map(escapeHtml).join(", ")}</p>
+                     <ol>${r.study_plan.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>`
+                  : '<p class="muted">Interview in progress — finish questions to generate report.</p>'
+              }
+            </div>`;
+        })
+        .join("");
+    }
+
+    async function loadProfile() {
+      const [p, resumes] = await Promise.all([apiRequest("/api/profile"), apiRequest("/api/resumes")]);
+      document.getElementById("prof-name").value = p.full_name || "";
+      document.getElementById("prof-location").value = p.location || "";
+      document.getElementById("prof-summary").value = p.summary || "";
+      document.getElementById("prof-skills").value = (p.skills || []).join(", ");
+      const firstProj = (p.projects || [])[0] || {};
+      document.getElementById("prof-proj-name").value = firstProj.name || "";
+      document.getElementById("prof-proj-desc").value = firstProj.description || "";
+
+      document.getElementById("resumes-list").innerHTML = resumes.length
+        ? resumes
+            .map(
+              (r) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding:8px 0;">
+                <span>${escapeHtml(r.original_filename)}</span>
+                <button class="btn btn-danger btn-sm" data-del-resume="${escapeHtml(r.id)}">Delete</button>
+              </div>`
+            )
+            .join("")
+        : '<span class="muted">No resumes uploaded yet.</span>';
+
+      document.querySelectorAll("[data-del-resume]").forEach((b) => {
+        b.onclick = async () => {
+          await apiRequest(`/api/resumes/${b.dataset.delResume}`, { method: "DELETE" });
+          loadProfile();
+        };
+      });
+    }
+
+    document.getElementById("form-profile").onsubmit = async (e) => {
+      e.preventDefault();
+      const skills = document.getElementById("prof-skills").value.split(",").map((s) => s.trim()).filter(Boolean);
+      const projName = document.getElementById("prof-proj-name").value.trim();
+      const projDesc = document.getElementById("prof-proj-desc").value.trim();
+      const projects = projName ? [{ name: projName, description: projDesc, technologies: skills.slice(0, 5) }] : [];
+      await apiRequest("/api/profile", {
+        method: "PUT",
+        body: {
+          full_name: document.getElementById("prof-name").value,
+          location: document.getElementById("prof-location").value,
+          summary: document.getElementById("prof-summary").value,
+          skills,
+          projects,
+          confirmed_fields: ["full_name", "location", "summary", "skills", "projects"],
+        },
+      });
+      notify("Profile saved.", "success");
+    };
+
+    document.getElementById("form-upload-resume").onsubmit = async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("resume-file");
+      if (!fileInput.files.length) return;
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+      try {
+        const res = await apiRequest("/api/resumes", { method: "POST", body: fd });
+        const pd = res.parsed_data;
+        document.getElementById("resume-parse-preview").innerHTML = `
+          <div class="alert alert-info">
+            <strong>Parsed Suggestions (Review before saving):</strong><br/>
+            Skills: ${escapeHtml((pd.skills || []).join(", ") || "None detected")}<br/>
+            Needs confirmation: ${escapeHtml((pd.needs_confirmation || []).join("; ") || "None")}
+            <div style="margin-top:8px;">
+              <button id="btn-apply-parsed" class="btn btn-primary btn-sm" type="button">Merge Detected Skills into Form</button>
+            </div>
+          </div>`;
+        document.getElementById("btn-apply-parsed").onclick = () => {
+          const existing = document.getElementById("prof-skills").value.split(",").map((s) => s.trim()).filter(Boolean);
+          const merged = Array.from(new Set([...existing, ...(pd.skills || [])]));
+          document.getElementById("prof-skills").value = merged.join(", ");
+          if (!document.getElementById("prof-summary").value && pd.summary) {
+            document.getElementById("prof-summary").value = pd.summary;
+          }
+          notify("Merged detected skills into the profile form. Click Save Profile to confirm.", "success");
+        };
+        loadProfile();
+      } catch (err) {
+        notify(err.message, "error");
+      }
+    };
+
+    async function loadSettings() {
+      const [p, health] = await Promise.all([apiRequest("/api/profile"), apiRequest("/api/health")]);
+      const np = p.notification_prefs || {};
+      document.getElementById("pref-email-enabled").checked = np.email_enabled !== false;
+      document.getElementById("pref-draft-ready").checked = np.on_draft_ready !== false;
+      document.getElementById("pref-submission").checked = np.on_submission !== false;
+      document.getElementById("pref-discovery").checked = Boolean(np.on_discovery);
+      document.getElementById("system-health-pre").textContent = JSON.stringify(health, null, 2);
+    }
+
+    document.getElementById("form-notif-prefs").onsubmit = async (e) => {
+      e.preventDefault();
+      await apiRequest("/api/profile", {
+        method: "PUT",
+        body: {
+          notification_prefs: {
+            email_enabled: document.getElementById("pref-email-enabled").checked,
+            on_draft_ready: document.getElementById("pref-draft-ready").checked,
+            on_submission: document.getElementById("pref-submission").checked,
+            on_discovery: document.getElementById("pref-discovery").checked,
+          },
+        },
+      });
+      notify("Notification preferences saved.", "success");
+    };
+
+    loadMe();
+    loadOverview();
+  </script>
+</body>
+</html>

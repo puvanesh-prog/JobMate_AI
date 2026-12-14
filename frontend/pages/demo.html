@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Public Live Demo — JobMate AI</title>
+  <link rel="stylesheet" href="/static/styles/main.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">JM</span>
+        <span>JobMate AI</span>
+      </a>
+      <div class="nav-actions">
+        <span id="demo-quota-pill" class="pill">Demo Requests: 0 / 15</span>
+        <button id="btn-reset-demo" class="btn btn-outline btn-sm" type="button">New Demo Session</button>
+        <a href="/signup" class="btn btn-primary btn-sm">Create Free Account</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top: 26px; padding-bottom: 50px;">
+    <div class="alert alert-info">
+      <strong>Public Sandbox Demo:</strong> No registration required. Uses fictional sample data
+      (<strong>Alex Developer</strong>) in an isolated short-lived session. Real applications and
+      private resume uploads are disabled in demo mode.
+    </div>
+
+    <div id="demo-error" class="alert alert-error hidden"></div>
+
+    <!-- Step A: Fictional Candidate Overview -->
+    <section class="card" style="margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+          <span class="pill">Step A • Sample Candidate</span>
+          <h2 id="cand-name" style="margin: 8px 0 4px;">Loading sample candidate...</h2>
+          <p id="cand-summary" class="muted" style="margin: 0;"></p>
+        </div>
+        <span class="pill pill-warn">Fictional Sample Profile</span>
+      </div>
+      <div id="cand-skills" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;"></div>
+      <div id="cand-projects" class="grid-2" style="margin-top: 14px;"></div>
+    </section>
+
+    <!-- Step B & C: Match + Application Draft -->
+    <div class="grid-2" style="margin-bottom: 20px;">
+      <section class="card">
+        <span class="pill">Step B • Resume-Job Matching</span>
+        <h3 style="margin: 10px 0;">Compare Sample Candidate & Job</h3>
+        <div class="form-group">
+          <label for="sample-job-select">Select Sample Job Description</label>
+          <select id="sample-job-select"></select>
+        </div>
+        <p id="sample-job-desc" class="muted" style="font-size: 0.9rem;"></p>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button id="btn-run-match" class="btn btn-primary" type="button">Analyze Match</button>
+          <button id="btn-run-draft" class="btn btn-accent" type="button">Preview Application Draft</button>
+        </div>
+        <div id="match-output" style="margin-top: 16px;"></div>
+      </section>
+
+      <section class="card">
+        <span class="pill">Step C • Application Draft Preview</span>
+        <h3 style="margin: 10px 0;">Tailored Draft (Read-Only Demo)</h3>
+        <p class="muted" style="font-size: 0.9rem;">
+          Grounded only in Alex Developer's sample profile. Submission is disabled in the public demo.
+        </p>
+        <div id="draft-output">
+          <div class="alert alert-info">Click <strong>Preview Application Draft</strong> to generate a sample cover letter and Q&A.</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Step D & E: Mock Interview & Final Report -->
+    <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+          <span class="pill">Step D &amp; E • AI Mock Interview (3–5 Questions)</span>
+          <h3 style="margin: 8px 0 0;">Practice Role-Specific Interview</h3>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <select id="demo-iv-role" style="width: auto;">
+            <option value="Junior Generative AI Engineer">Junior Generative AI Engineer</option>
+            <option value="Entry-Level Python & AI Engineer">Entry-Level Python &amp; AI Engineer</option>
+          </select>
+          <select id="demo-iv-count" style="width: auto;">
+            <option value="3">3 Questions</option>
+            <option value="4">4 Questions</option>
+            <option value="5">5 Questions</option>
+          </select>
+          <button id="btn-start-demo-iv" class="btn btn-primary" type="button">Start Demo Interview</button>
+        </div>
+      </div>
+
+      <div id="demo-iv-area" class="hidden" style="margin-top: 18px;">
+        <div style="background: var(--surface-alt); padding: 16px; border-radius: 10px;">
+          <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <span id="demo-q-badge" class="pill">Question 1</span>
+            <button id="btn-speak-q" class="btn btn-outline btn-sm hidden" type="button">Read Question Aloud</button>
+          </div>
+          <h4 id="demo-q-text" style="margin: 10px 0 0;"></h4>
+        </div>
+
+        <div class="form-group" style="margin-top: 14px;">
+          <label for="demo-answer-input">Your Answer</label>
+          <textarea id="demo-answer-input" rows="4" placeholder="Type your response here (or use microphone if supported)..."></textarea>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+          <button id="btn-submit-demo-ans" class="btn btn-primary" type="button">Submit Answer &amp; Get Feedback</button>
+          <button id="btn-mic-demo" class="btn btn-outline hidden" type="button">Voice Input (Browser Speech)</button>
+          <span id="mic-status" class="muted" style="font-size: 0.85rem;"></span>
+        </div>
+
+        <div id="demo-feedback-box" style="margin-top: 16px;"></div>
+        <div id="demo-report-box" style="margin-top: 18px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { apiRequest, aiModeBadgeHtml, escapeHtml } from "/static/services/api.js";
+
+    let sessionId = localStorage.getItem("jobmate_demo_session") || "";
+    let sampleJobs = [];
+    let currentInterviewId = "";
+    let currentQuestionId = "";
+    let maxRequests = 15;
+
+    const errBox = document.getElementById("demo-error");
+    function showError(msg) {
+      errBox.textContent = msg;
+      errBox.classList.remove("hidden");
+    }
+    function clearError() {
+      errBox.classList.add("hidden");
+    }
+    function updateQuota(remaining) {
+      const used = Math.max(0, maxRequests - remaining);
+      document.getElementById("demo-quota-pill").textContent = `Demo Requests: ${used} / ${maxRequests}`;
+    }
+
+    async function initSession(forceNew = false) {
+      clearError();
+      if (forceNew && sessionId) {
+        await apiRequest(`/api/demo/session?session_id=${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
+        sessionId = "";
+        localStorage.removeItem("jobmate_demo_session");
+      }
+
+      let data;
+      if (sessionId) {
+        try {
+          data = await apiRequest(`/api/demo/session/${encodeURIComponent(sessionId)}`);
+          maxRequests = data.max_requests;
+          updateQuota(maxRequests - data.request_count);
+        } catch {
+          sessionId = "";
+        }
+      }
+
+      if (!sessionId) {
+        data = await apiRequest("/api/demo/session", { method: "POST", body: {} });
+        sessionId = data.session_id;
+        maxRequests = data.max_requests;
+        localStorage.setItem("jobmate_demo_session", sessionId);
+        updateQuota(maxRequests);
+      }
+
+      renderCandidate(data.candidate);
+      sampleJobs = data.sample_jobs;
+      renderJobsDropdown();
+    }
+
+    function renderCandidate(cand) {
+      document.getElementById("cand-name").textContent = `${cand.full_name} — ${cand.location}`;
+      document.getElementById("cand-summary").textContent = cand.summary;
+      document.getElementById("cand-skills").innerHTML = cand.skills
+        .map((s) => `<span class="pill">${escapeHtml(s)}</span>`)
+        .join("");
+      document.getElementById("cand-projects").innerHTML = cand.projects
+        .map(
+          (p) => `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
+            <strong>${escapeHtml(p.name)}</strong>
+            <p class="muted" style="margin:6px 0;font-size:0.9rem;">${escapeHtml(p.description)}</p>
+            <div>${p.technologies.map((t) => `<span class="pill">${escapeHtml(t)}</span>`).join(" ")}</div>
+          </div>`
+        )
+        .join("");
+    }
+
+    function renderJobsDropdown() {
+      const sel = document.getElementById("sample-job-select");
+      sel.innerHTML = sampleJobs
+        .map((j) => `<option value="${escapeHtml(j.id)}">${escapeHtml(j.title)} — ${escapeHtml(j.company)}</option>`)
+        .join("");
+      const updateDesc = () => {
+        const job = sampleJobs.find((j) => j.id === sel.value);
+        document.getElementById("sample-job-desc").textContent = job ? job.description : "";
+      };
+      sel.onchange = updateDesc;
+      updateDesc();
+    }
+
+    document.getElementById("btn-reset-demo").onclick = () => {
+      document.getElementById("match-output").innerHTML = "";
+      document.getElementById("draft-output").innerHTML = '<div class="alert alert-info">Click <strong>Preview Application Draft</strong> to generate a sample cover letter and Q&amp;A.</div>';
+      document.getElementById("demo-iv-area").classList.add("hidden");
+      document.getElementById("demo-feedback-box").innerHTML = "";
+      document.getElementById("demo-report-box").innerHTML = "";
+      initSession(true);
+    };
+
+    document.getElementById("btn-run-match").onclick = async () => {
+      clearError();
+      const btn = document.getElementById("btn-run-match");
+      btn.disabled = true;
+      try {
+        const res = await apiRequest("/api/demo/match", {
+          method: "POST",
+          body: {
+            session_id: sessionId,
+            sample_job_id: document.getElementById("sample-job-select").value,
+          },
+        });
+        updateQuota(res.remaining_requests);
+        document.getElementById("match-output").innerHTML = `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong style="font-size:1.15rem;">Match Score: ${res.score} / 100</strong>
+              <div>${aiModeBadgeHtml(res.ai_mode)} <span class="pill">${escapeHtml(res.recommendation.toUpperCase())}</span></div>
+            </div>
+            <p style="margin:10px 0;">${escapeHtml(res.explanation)}</p>
+            <p><strong>Matching Skills:</strong> ${res.matching_skills.map((s) => `<span class="pill pill-success">${escapeHtml(s)}</span>`).join(" ") || "None"}</p>
+            <p><strong>Weakly Evidenced:</strong> ${res.weakly_evidenced_skills.map((s) => `<span class="pill pill-warn">${escapeHtml(s)}</span>`).join(" ") || "None"}</p>
+            <p><strong>Missing / Unconfirmed:</strong> ${res.missing_skills.map((s) => `<span class="pill pill-danger">${escapeHtml(s)}</span>`).join(" ") || "None"}</p>
+            <p><strong>Suggestions:</strong></p>
+            <ul>${res.resume_improvements.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>
+          </div>`;
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById("btn-run-draft").onclick = async () => {
+      clearError();
+      const btn = document.getElementById("btn-run-draft");
+      btn.disabled = true;
+      try {
+        const res = await apiRequest("/api/demo/application-draft", {
+          method: "POST",
+          body: {
+            session_id: sessionId,
+            sample_job_id: document.getElementById("sample-job-select").value,
+          },
+        });
+        updateQuota(res.remaining_requests);
+        document.getElementById("draft-output").innerHTML = `
+          <div class="alert alert-warn" style="margin-bottom:10px;">
+            ${escapeHtml(res.draft_label)} ${aiModeBadgeHtml(res.ai_mode)}
+          </div>
+          <h4>Cover Letter Draft</h4>
+          <pre style="white-space:pre-wrap;font-family:inherit;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid var(--border);">${escapeHtml(res.cover_letter)}</pre>
+          <h4>Role Question Drafts</h4>
+          ${res.answers.map((a) => `<p><strong>${escapeHtml(a.question)}</strong><br/>${escapeHtml(a.answer)}</p>`).join("")}
+          <button class="btn btn-outline btn-sm" disabled>Submit Disabled in Public Demo</button>
+        `;
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById("btn-start-demo-iv").onclick = async () => {
+      clearError();
+      try {
+        const res = await apiRequest("/api/demo/interviews", {
+          method: "POST",
+          body: {
+            session_id: sessionId,
+            target_role: document.getElementById("demo-iv-role").value,
+            question_count: Number(document.getElementById("demo-iv-count").value),
+          },
+        });
+        updateQuota(res.remaining_requests);
+        currentInterviewId = res.interview_id;
+        currentQuestionId = res.current_question.id;
+        document.getElementById("demo-iv-area").classList.remove("hidden");
+        document.getElementById("demo-feedback-box").innerHTML = "";
+        document.getElementById("demo-report-box").innerHTML = "";
+        document.getElementById("demo-answer-input").value = "";
+        document.getElementById("btn-submit-demo-ans").disabled = false;
+        showQuestion(res.current_question);
+      } catch (err) {
+        showError(err.message);
+      }
+    };
+
+    function showQuestion(q) {
+      currentQuestionId = q.id;
+      document.getElementById("demo-q-badge").textContent = `Question ${q.sequence_number} • ${q.topic}`;
+      document.getElementById("demo-q-text").textContent = q.question_text;
+      if ("speechSynthesis" in window) {
+        const speakBtn = document.getElementById("btn-speak-q");
+        speakBtn.classList.remove("hidden");
+        speakBtn.onclick = () => {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(new SpeechSynthesisUtterance(q.question_text));
+        };
+      }
+    }
+
+    // Optional browser speech recognition
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const micBtn = document.getElementById("btn-mic-demo");
+      micBtn.classList.remove("hidden");
+      micBtn.onclick = () => {
+        const rec = new SpeechRec();
+        rec.lang = "en-US";
+        document.getElementById("mic-status").textContent = "Listening...";
+        rec.onresult = (evt) => {
+          const transcript = evt.results[0][0].transcript;
+          const box = document.getElementById("demo-answer-input");
+          box.value = (box.value ? box.value + " " : "") + transcript;
+          document.getElementById("mic-status").textContent = "Captured speech.";
+        };
+        rec.onerror = () => {
+          document.getElementById("mic-status").textContent = "Speech input unavailable; please type your answer.";
+        };
+        rec.start();
+      };
+    }
+
+    document.getElementById("btn-submit-demo-ans").onclick = async () => {
+      clearError();
+      const answerText = document.getElementById("demo-answer-input").value.trim();
+      if (answerText.length < 5) {
+        showError("Please enter at least a brief sentence (5+ characters).");
+        return;
+      }
+      const btn = document.getElementById("btn-submit-demo-ans");
+      btn.disabled = true;
+      try {
+        const res = await apiRequest(`/api/demo/interviews/${currentInterviewId}/answer`, {
+          method: "POST",
+          body: {
+            session_id: sessionId,
+            question_id: currentQuestionId,
+            answer_text: answerText,
+          },
+        });
+        updateQuota(res.remaining_requests);
+        const fb = res.feedback;
+        document.getElementById("demo-feedback-box").innerHTML = `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <strong>Answer Evaluation: ${fb.average_score} / 5.0</strong>
+              ${aiModeBadgeHtml(fb.ai_mode)}
+            </div>
+            <p style="margin:8px 0;"><strong>What was good:</strong> ${escapeHtml(fb.what_was_good)}</p>
+            <p style="margin:8px 0;"><strong>Missing / To strengthen:</strong> ${escapeHtml(fb.what_was_incorrect_or_missing)}</p>
+            <p style="margin:8px 0;"><strong>How to improve:</strong> ${escapeHtml(fb.how_to_improve)}</p>
+            <p style="margin:8px 0;" class="muted"><strong>Learning Aid Example:</strong> ${escapeHtml(fb.example_answer_learning_aid)}</p>
+          </div>`;
+
+        if (res.completed && res.report) {
+          const r = res.report;
+          document.getElementById("demo-report-box").innerHTML = `
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:16px;">
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <h3 style="margin:0;">Step E • Final Demo Interview Report</h3>
+                <strong>Overall Score: ${r.overall_score} / 5.0</strong>
+              </div>
+              <p><strong>Strongest Areas:</strong> ${r.strongest_areas.map(escapeHtml).join(", ")}</p>
+              <p><strong>Improvement Areas:</strong> ${r.improvement_areas.map(escapeHtml).join(", ")}</p>
+              <p><strong>Study Plan:</strong></p>
+              <ol>${r.study_plan.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>
+              <p><strong>Recommended Next Session:</strong> ${escapeHtml(r.recommended_next_session)}</p>
+            </div>`;
+        } else if (res.next_question) {
+          document.getElementById("demo-answer-input").value = "";
+          showQuestion(res.next_question);
+          btn.disabled = false;
+        }
+      } catch (err) {
+        showError(err.message);
+        btn.disabled = false;
+      }
+    };
+
+    initSession(false);
+  </script>
+</body>
+</html>
