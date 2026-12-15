@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from backend.api.deps import get_current_user, load_candidate_profile
 from backend.core.config import get_settings
-from backend.database.db import dumps_json, get_conn, loads_json, utc_now_iso
+from backend.database.db import dumps_json, get_conn, loads_json, parse_utc_datetime, to_iso_str, utc_now_iso
 from backend.schemas.models import ProfileUpdate
 from backend.services.resume_parser import (
     extract_text_from_resume,
@@ -132,7 +132,7 @@ def list_resumes(current_user: dict = Depends(get_current_user)):
             "id": r["id"],
             "original_filename": r["original_filename"],
             "parsed_data": loads_json(r["parsed_data"], {}),
-            "created_at": r["created_at"],
+            "created_at": to_iso_str(r["created_at"]),
         }
         for r in rows
     ]
@@ -171,7 +171,13 @@ def list_notifications(current_user: dict = Depends(get_current_user)):
             """,
             (current_user["id"],),
         ).fetchall()
-    return [dict(r) for r in rows]
+    result = []
+    for r in rows:
+        item = dict(r)
+        item["sent_at"] = to_iso_str(item.get("sent_at"))
+        item["created_at"] = to_iso_str(item.get("created_at"))
+        result.append(item)
+    return result
 
 
 @router.get("/api/dashboard/analytics")
@@ -190,7 +196,7 @@ def dashboard_analytics(current_user: dict = Depends(get_current_user)):
     ]
     profile_completion = round((sum(checks) / len(checks)) * 100)
 
-    since_24h = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    since_24h = datetime.now(timezone.utc) - timedelta(hours=24)
 
     with get_conn() as conn:
         apps = conn.execute(
@@ -214,7 +220,8 @@ def dashboard_analytics(current_user: dict = Depends(get_current_user)):
     submitted_last_24h = 0
     for a in apps:
         by_status[a["status"]] = by_status.get(a["status"], 0) + 1
-        if a["submitted_at"] and a["submitted_at"] >= since_24h:
+        submitted_dt = parse_utc_datetime(a["submitted_at"])
+        if submitted_dt and submitted_dt >= since_24h:
             submitted_last_24h += 1
 
     completed_scores = [i["overall_score"] for i in interviews if i["overall_score"] is not None]

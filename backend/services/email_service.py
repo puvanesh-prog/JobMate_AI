@@ -16,7 +16,7 @@ import uuid
 import httpx
 
 from backend.core.config import get_settings
-from backend.database.db import get_conn, utc_now_iso
+from backend.database.db import get_conn, loads_json, utc_now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +56,7 @@ class EmailNotificationService:
                 (user_id,),
             ).fetchone()
             if profile:
-                import json
-
-                prefs = json.loads(profile["notification_prefs"] or "{}")
+                prefs = loads_json(profile["notification_prefs"], {})
                 if not prefs.get("email_enabled", True):
                     return {"id": None, "status": "skipped_unsubscribed", "deduplicated": False}
 

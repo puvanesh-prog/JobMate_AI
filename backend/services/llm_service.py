@@ -50,7 +50,7 @@ def _record_usage(
                     operation,
                     ai_mode,
                     tokens_estimated,
-                    1 if success else 0,
+                    bool(success),
                     error_message[:300],
                     utc_now_iso(),
                 ),

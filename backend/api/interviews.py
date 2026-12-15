@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from backend.agents.interview_planner import build_interview_plan
 from backend.agents.report_agent import generate_interview_report
 from backend.api.deps import enforce_ai_rate_limit, get_current_user, load_candidate_profile
-from backend.database.db import dumps_json, get_conn, loads_json, utc_now_iso
+from backend.database.db import dumps_json, get_conn, loads_json, to_iso_str, utc_now_iso
 from backend.schemas.models import InterviewAnswerRequest, InterviewCreateRequest
 from workflows.interview_workflow import interview_turn_workflow
 
@@ -33,7 +33,7 @@ def _insert_question(conn, interview_id: str, question_text: str, topic: str, se
         INSERT INTO interview_questions (id, interview_id, question_text, topic, sequence_number, is_followup, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
-        (qid, interview_id, question_text, topic, seq, 1 if is_followup else 0, now),
+        (qid, interview_id, question_text, topic, seq, bool(is_followup), now),
     )
     return {
         "id": qid,
@@ -125,7 +125,13 @@ def list_interviews(current_user: dict = Depends(get_current_user)):
             """,
             (current_user["id"],),
         ).fetchall()
-    return [dict(r) for r in rows]
+    result = []
+    for r in rows:
+        item = dict(r)
+        item["started_at"] = to_iso_str(item.get("started_at"))
+        item["completed_at"] = to_iso_str(item.get("completed_at"))
+        result.append(item)
+    return result
 
 
 @router.get("/api/interviews/{interview_id}")
@@ -178,8 +184,8 @@ def get_interview(interview_id: str, current_user: dict = Depends(get_current_us
         "report": loads_json(row["report"], None),
         "current_question": pending_question,
         "questions": qa_list,
-        "started_at": row["started_at"],
-        "completed_at": row["completed_at"],
+        "started_at": to_iso_str(row["started_at"]),
+        "completed_at": to_iso_str(row["completed_at"]),
     }
 
 
@@ -226,7 +232,7 @@ def submit_answer(
             raise HTTPException(status_code=400, detail="This question has already been answered.")
 
         asked_main_count = conn.execute(
-            "SELECT COUNT(*) AS c FROM interview_questions WHERE interview_id = ? AND is_followup = 0",
+            "SELECT COUNT(*) AS c FROM interview_questions WHERE interview_id = ? AND is_followup = FALSE",
             (interview_id,),
         ).fetchone()["c"]
         total_asked = conn.execute(
@@ -326,7 +332,7 @@ def next_question(interview_id: str, current_user: dict = Depends(get_current_us
             }
 
         asked_main_count = conn.execute(
-            "SELECT COUNT(*) AS c FROM interview_questions WHERE interview_id = ? AND is_followup = 0",
+            "SELECT COUNT(*) AS c FROM interview_questions WHERE interview_id = ? AND is_followup = FALSE",
             (interview_id,),
         ).fetchone()["c"]
         total_asked = conn.execute(

@@ -19,7 +19,7 @@ from backend.agents.application_agent import generate_application_draft
 from backend.agents.job_discovery_agent import discover_and_save_jobs
 from backend.agents.matching_agent import analyze_match
 from backend.core.config import get_settings
-from backend.database.db import get_conn, loads_json, utc_now_iso
+from backend.database.db import get_conn, loads_json, parse_utc_datetime, utc_now_iso
 from backend.services.email_service import email_service
 from workflows.graph_engine import END, StateGraph
 
@@ -128,12 +128,12 @@ def run_scheduled_discovery(force: bool = False) -> dict[str, Any]:
 
         if lease and not force:
             if lease["locked_until"]:
-                locked_until = datetime.fromisoformat(lease["locked_until"])
-                if locked_until > now:
+                locked_until = parse_utc_datetime(lease["locked_until"])
+                if locked_until and locked_until > now:
                     return {"status": "skipped_locked"}
             if lease["last_success_at"]:
-                last_ok = datetime.fromisoformat(lease["last_success_at"])
-                if now - last_ok < timedelta(minutes=settings.JOB_DISCOVERY_INTERVAL_MINUTES):
+                last_ok = parse_utc_datetime(lease["last_success_at"])
+                if last_ok and now - last_ok < timedelta(minutes=settings.JOB_DISCOVERY_INTERVAL_MINUTES):
                     return {"status": "skipped_interval_not_elapsed"}
 
         locked_until_str = (now + timedelta(minutes=5)).isoformat()

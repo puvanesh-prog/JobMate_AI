@@ -7,7 +7,7 @@ import re
 request_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
 _SECRET_PATTERN = re.compile(
-    r"(Bearer\s+[A-Za-z0-9\-._~+/]+=*|AIza[0-9A-Za-z\-_]{20,}|sb_[a-zA-Z0-9_]+)",
+    r"(Bearer\s+[A-Za-z0-9\-._~+/]+=*|AIza[0-9A-Za-z\-_]{20,}|sb_[a-zA-Z0-9_]+|postgres(?:ql)?://[^:@\s]+:[^@\s]+@)",
     re.IGNORECASE,
 )
 

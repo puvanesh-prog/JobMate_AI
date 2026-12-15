@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.api import admin, applications, auth, demo, interviews, jobs, profile
 from backend.core.config import BASE_DIR, get_settings
 from backend.core.logging_config import configure_logging, request_id_ctx
-from backend.database.db import init_db
+from backend.database.db import close_db_pool, init_db
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 
@@ -22,7 +22,10 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     configure_logging(settings.LOG_LEVEL)
     init_db()
-    yield
+    try:
+        yield
+    finally:
+        close_db_pool()
 
 
 app = FastAPI(

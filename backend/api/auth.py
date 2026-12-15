@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from backend.api.deps import get_current_user
 from backend.core.config import get_settings
 from backend.core.security import create_access_token, hash_password, verify_password
-from backend.database.db import dumps_json, get_conn, utc_now_iso
+from backend.database.db import dumps_json, get_conn, parse_utc_datetime, utc_now_iso
 from backend.schemas.models import (
     AuthResponse,
     ForgotPasswordRequest,
@@ -40,7 +40,7 @@ def signup(payload: SignUpRequest):
         conn.execute(
             """
             INSERT INTO users (id, email, password_hash, full_name, role, is_active, created_at)
-            VALUES (?, ?, ?, ?, 'user', 1, ?)
+            VALUES (?, ?, ?, ?, 'user', TRUE, ?)
             """,
             (user_id, email_norm, pw_hash, payload.full_name.strip(), now),
         )
@@ -123,7 +123,7 @@ def forgot_password(payload: ForgotPasswordRequest):
             conn.execute(
                 """
                 INSERT INTO password_reset_tokens (token, user_id, expires_at, used, created_at)
-                VALUES (?, ?, ?, 0, ?)
+                VALUES (?, ?, ?, FALSE, ?)
                 """,
                 (reset_token, user["id"], expires, utc_now_iso()),
             )
@@ -165,8 +165,8 @@ def reset_password(payload: ResetPasswordRequest):
         ).fetchone()
         if not row or row["used"]:
             raise HTTPException(status_code=400, detail="Invalid or already-used reset token.")
-        expires_at = datetime.fromisoformat(row["expires_at"])
-        if expires_at < now:
+        expires_at = parse_utc_datetime(row["expires_at"])
+        if expires_at is None or expires_at < now:
             raise HTTPException(status_code=400, detail="Reset token has expired.")
 
         conn.execute(
@@ -174,7 +174,7 @@ def reset_password(payload: ResetPasswordRequest):
             (hash_password(payload.new_password), row["user_id"]),
         )
         conn.execute(
-            "UPDATE password_reset_tokens SET used = 1 WHERE token = ?",
+            "UPDATE password_reset_tokens SET used = TRUE WHERE token = ?",
             (payload.token,),
         )
     return {"message": "Password updated successfully. You can now log in."}

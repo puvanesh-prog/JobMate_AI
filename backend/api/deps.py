@@ -7,7 +7,7 @@ import jwt
 from backend.core.config import get_settings
 from backend.core.rate_limit import rate_limiter
 from backend.core.security import decode_access_token
-from backend.database.db import get_conn, loads_json
+from backend.database.db import get_conn, loads_json, to_iso_str
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -108,6 +108,6 @@ def load_candidate_profile(user_id: str) -> dict:
         "confirmed_fields": loads_json(row["confirmed_fields"], []),
         "notification_prefs": loads_json(row["notification_prefs"], {}),
         "latest_resume_text": latest_resume["parsed_text"] if latest_resume else "",
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
+        "created_at": to_iso_str(row["created_at"]),
+        "updated_at": to_iso_str(row["updated_at"]),
     }

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from backend.agents.job_discovery_agent import compute_relevance_score, discover_and_save_jobs
 from backend.agents.matching_agent import analyze_match
 from backend.api.deps import enforce_ai_rate_limit, get_current_user, load_candidate_profile
-from backend.database.db import dumps_json, get_conn, loads_json, utc_now_iso
+from backend.database.db import dumps_json, get_conn, loads_json, to_iso_str, utc_now_iso
 from backend.schemas.models import JobDiscoverRequest, ManualJobCreate, MatchCorrectionRequest
 from backend.services.job_sources.remotive import _extract_skills
 from backend.services.job_sources.sample_jobs import SAMPLE_JOBS
@@ -27,8 +27,8 @@ def _row_to_job(row) -> dict:
         "description": row["description"],
         "job_url": row["job_url"],
         "requirements": loads_json(row["requirements"], {}),
-        "discovered_at": row["discovered_at"],
-        "last_verified_at": row["last_verified_at"],
+        "discovered_at": to_iso_str(row["discovered_at"]),
+        "last_verified_at": to_iso_str(row["last_verified_at"]),
     }
 
 
@@ -233,7 +233,7 @@ def list_matches(current_user: dict = Depends(get_current_user)):
             "recommendation": r["recommendation"],
             "explanation": r["explanation"],
             "ai_mode": r["ai_mode"],
-            "created_at": r["created_at"],
+            "created_at": to_iso_str(r["created_at"]),
         }
         for r in rows
     ]

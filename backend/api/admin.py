@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from backend.api.deps import require_admin
 from backend.core.config import get_settings
-from backend.database.db import get_conn
+from backend.database.db import get_conn, to_iso_str
 from backend.services.llm_service import llm_service
 
 router = APIRouter(tags=["Operations"])
@@ -18,6 +18,7 @@ def health_check():
         "environment": settings.APP_ENV,
         "llm_provider": settings.LLM_PROVIDER,
         "live_llm_configured": llm_service.is_live_configured(),
+        "database_backend": "postgresql" if settings.postgres_enabled else "sqlite",
         "supabase_configured": settings.supabase_enabled,
         "demo_enabled": settings.DEMO_ENABLED,
     }
@@ -39,12 +40,19 @@ def admin_metrics(_admin: dict = Depends(require_admin)):
             """
             SELECT operation, ai_mode, COUNT(*) AS calls,
                    SUM(tokens_estimated) AS total_tokens,
-                   SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failures
+                   SUM(CASE WHEN success = FALSE THEN 1 ELSE 0 END) AS failures
             FROM usage_metrics
             GROUP BY operation, ai_mode
             """
         ).fetchall()
         leases = conn.execute("SELECT * FROM scheduler_leases").fetchall()
+
+    lease_list = []
+    for r in leases:
+        item = dict(r)
+        item["locked_until"] = to_iso_str(item.get("locked_until"))
+        item["last_success_at"] = to_iso_str(item.get("last_success_at"))
+        lease_list.append(item)
 
     return {
         "totals": {
@@ -55,5 +63,5 @@ def admin_metrics(_admin: dict = Depends(require_admin)):
             "interviews": interviews_count,
         },
         "ai_usage_summary": [dict(r) for r in usage_rows],
-        "scheduler_leases": [dict(r) for r in leases],
+        "scheduler_leases": lease_list,
     }

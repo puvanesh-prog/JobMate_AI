@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from backend.agents.application_agent import generate_application_draft
 from backend.api.deps import enforce_ai_rate_limit, get_current_user, load_candidate_profile
 from backend.core.config import get_settings
-from backend.database.db import dumps_json, get_conn, loads_json, utc_now_iso
+from backend.database.db import dumps_json, get_conn, loads_json, to_iso_str, utc_now_iso
 from backend.schemas.models import (
     APPLICATION_STATUSES,
     ApplicationDraftRequest,
@@ -34,11 +34,11 @@ def _row_to_app(row) -> dict:
         "answers": loads_json(row["answers"], []),
         "project_highlights": loads_json(row["project_highlights"], []),
         "tailoring_tips": loads_json(row["tailoring_tips"], []),
-        "approved_at": row["approved_at"],
-        "submitted_at": row["submitted_at"],
+        "approved_at": to_iso_str(row["approved_at"]),
+        "submitted_at": to_iso_str(row["submitted_at"]),
         "external_reference": row["external_reference"],
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
+        "created_at": to_iso_str(row["created_at"]),
+        "updated_at": to_iso_str(row["updated_at"]),
     }
 
 
@@ -177,7 +177,7 @@ def get_application(application_id: str, current_user: dict = Depends(get_curren
             "id": e["id"],
             "event_type": e["event_type"],
             "details": loads_json(e["details"], {}),
-            "created_at": e["created_at"],
+            "created_at": to_iso_str(e["created_at"]),
         }
         for e in events
     ]

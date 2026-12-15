@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.core.config import get_settings
 from backend.core.rate_limit import rate_limiter
-from backend.database.db import init_db
+from backend.database.db import close_db_pool, init_db
 from backend.main import app
 
 
@@ -17,6 +17,7 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "fallback")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("EMAIL_PROVIDER", "console")
+    monkeypatch.setenv("DATABASE_URL", "")
     monkeypatch.setenv("DATABASE_PATH", str(db_file))
     monkeypatch.setenv("STORAGE_PATH", str(storage_dir))
     monkeypatch.setenv("DEMO_MAX_REQUESTS", "10")
@@ -26,6 +27,7 @@ def isolated_env(tmp_path, monkeypatch):
     rate_limiter.reset()
     init_db()
     yield
+    close_db_pool()
     get_settings.cache_clear()
     rate_limiter.reset()
 

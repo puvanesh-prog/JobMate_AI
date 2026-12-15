@@ -20,7 +20,7 @@ from backend.agents.matching_agent import analyze_match
 from backend.agents.report_agent import generate_interview_report
 from backend.api.deps import enforce_ai_rate_limit
 from backend.core.config import get_settings
-from backend.database.db import dumps_json, get_conn, loads_json, utc_now_iso
+from backend.database.db import dumps_json, get_conn, loads_json, parse_utc_datetime, to_iso_str, utc_now_iso
 from backend.schemas.models import (
     DemoDraftRequest,
     DemoInterviewAnswerRequest,
@@ -48,8 +48,8 @@ def _get_valid_demo_session(session_id: str, consume_ai_quota: bool = False) -> 
         if not row:
             raise HTTPException(status_code=404, detail="Demo session not found.")
 
-        expires_at = datetime.fromisoformat(row["expires_at"])
-        if expires_at < now:
+        expires_at = parse_utc_datetime(row["expires_at"])
+        if expires_at is None or expires_at < now:
             conn.execute("DELETE FROM demo_sessions WHERE id = ?", (session_id,))
             raise HTTPException(
                 status_code=410,
@@ -79,7 +79,7 @@ def _get_valid_demo_session(session_id: str, consume_ai_quota: bool = False) -> 
             "email_consent": bool(row["email_consent"]),
             "request_count": req_count,
             "max_requests": settings.DEMO_MAX_REQUESTS,
-            "expires_at": row["expires_at"],
+            "expires_at": to_iso_str(row["expires_at"]),
         }
         return session_meta, state
 
@@ -126,7 +126,7 @@ def create_demo_session(payload: DemoSessionCreateRequest, request: Request):
             (
                 session_id,
                 str(payload.email) if payload.email and payload.email_consent else None,
-                1 if payload.email_consent else 0,
+                bool(payload.email_consent),
                 dumps_json(initial_state),
                 expires_at,
                 now.isoformat(),

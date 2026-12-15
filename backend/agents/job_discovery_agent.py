@@ -9,7 +9,7 @@ explainable relevance score against candidate preferences, and persists to `jobs
 import logging
 import uuid
 
-from backend.database.db import dumps_json, get_conn, loads_json, utc_now_iso
+from backend.database.db import dumps_json, get_conn, loads_json, to_iso_str, utc_now_iso
 from backend.services.job_sources.remotive import fetch_remotive_jobs
 from backend.services.job_sources.sample_jobs import SAMPLE_JOBS
 
@@ -141,8 +141,8 @@ def discover_and_save_jobs(
                 "description": row["description"],
                 "job_url": row["job_url"],
                 "requirements": loads_json(row["requirements"], {}),
-                "discovered_at": row["discovered_at"],
-                "last_verified_at": row["last_verified_at"],
+                "discovered_at": to_iso_str(row["discovered_at"]),
+                "last_verified_at": to_iso_str(row["last_verified_at"]),
             }
             job_dict["relevance"] = compute_relevance_score(candidate, job_dict)
             saved_jobs.append(job_dict)

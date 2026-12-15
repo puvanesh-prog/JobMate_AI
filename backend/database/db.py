@@ -1,23 +1,292 @@
 """
-Local SQLite database manager mirroring the PostgreSQL/Supabase schema.
+Unified dual-mode database manager supporting Supabase PostgreSQL (Psycopg 3)
+and local SQLite fallback when `DATABASE_URL` is unset.
 
-Every user-owned query explicitly filters by `user_id` (enforcing server-side
-row-level ownership in local mode just as Supabase RLS does in PostgreSQL).
+Every user-owned query explicitly filters by `user_id` to enforce server-side
+row-level ownership in both local SQLite mode and privileged PostgreSQL mode.
 """
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
+import queue
+import re
 import sqlite3
-from typing import Any, Iterator
+import threading
+from typing import Any, Iterator, Mapping, Sequence
+
+import psycopg
+from psycopg.pq import TransactionStatus
+from psycopg.rows import dict_row
 
 from backend.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 def utc_now_iso() -> str:
     """Return current UTC timestamp in ISO-8601 format."""
     return datetime.now(timezone.utc).isoformat()
+
+
+def parse_utc_datetime(value: str | datetime | None) -> datetime | None:
+    """Normalize an ISO string or datetime object into a timezone-aware UTC datetime."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+    if isinstance(value, str):
+        normalized = value.strip()
+        if normalized.endswith("Z"):
+            normalized = normalized[:-1] + "+00:00"
+        dt = datetime.fromisoformat(normalized)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    raise TypeError(f"Unsupported timestamp value type: {type(value).__name__}")
+
+
+def to_iso_str(value: str | datetime | None) -> str | None:
+    """Convert a datetime or ISO string into a UTC ISO-8601 string."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = parse_utc_datetime(value)
+        return dt.isoformat() if dt is not None else None
+    return str(value)
+
+
+def is_postgres() -> bool:
+    """Return True when DATABASE_URL is configured for PostgreSQL."""
+    return get_settings().postgres_enabled
+
+
+def translate_qmark_to_percent_s(sql: str, escape_percent: bool = False) -> str:
+    """
+    Safely translate SQLite-style `?` placeholders to Psycopg `%s` placeholders.
+
+    Respects single-quoted string literals ('...'), double-quoted identifiers ("..."),
+    PostgreSQL dollar-quoted strings ($tag$...$tag$), single-line comments (--...),
+    and nested block comments (/* ... */) so `?` inside literals/comments is preserved.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(sql)
+
+    while i < n:
+        ch = sql[i]
+
+        # Single-quoted string literal (with '' escaping)
+        if ch == "'":
+            start = i
+            i += 1
+            while i < n:
+                if sql[i] == "'":
+                    if i + 1 < n and sql[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append(sql[start:i])
+            continue
+
+        # Double-quoted identifier (with "" escaping)
+        if ch == '"':
+            start = i
+            i += 1
+            while i < n:
+                if sql[i] == '"':
+                    if i + 1 < n and sql[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append(sql[start:i])
+            continue
+
+        # Single-line comment -- ... \n
+        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            start = i
+            i += 2
+            while i < n and sql[i] != "\n":
+                i += 1
+            out.append(sql[start:i])
+            continue
+
+        # Block comment /* ... */ (supports PostgreSQL nesting)
+        if ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            start = i
+            i += 2
+            depth = 1
+            while i < n and depth > 0:
+                if sql[i] == "/" and i + 1 < n and sql[i + 1] == "*":
+                    depth += 1
+                    i += 2
+                elif sql[i] == "*" and i + 1 < n and sql[i + 1] == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            out.append(sql[start:i])
+            continue
+
+        # Dollar-quoted string $tag$...$tag$
+        if ch == "$":
+            tag_match = re.match(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$", sql[i:])
+            if tag_match:
+                tag = tag_match.group(0)
+                end_idx = sql.find(tag, i + len(tag))
+                if end_idx != -1:
+                    out.append(sql[i : end_idx + len(tag)])
+                    i = end_idx + len(tag)
+                    continue
+
+        if ch == "?":
+            out.append("%s")
+            i += 1
+            continue
+
+        if escape_percent and ch == "%":
+            next_ch = sql[i + 1] if i + 1 < n else ""
+            if next_ch not in ("s", "(", "%"):
+                out.append("%%")
+                i += 1
+                continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+class _PostgresConnectionWrapper:
+    """Adapter exposing a sqlite3-compatible `.execute()` interface over Psycopg 3."""
+
+    def __init__(self, conn: psycopg.Connection) -> None:
+        self._conn = conn
+
+    def execute(
+        self,
+        sql: str,
+        params: Sequence[Any] | Mapping[str, Any] | None = None,
+    ) -> psycopg.Cursor[dict[str, Any]]:
+        has_params = params is not None
+        pg_sql = translate_qmark_to_percent_s(sql, escape_percent=has_params)
+        if has_params:
+            return self._conn.execute(pg_sql, params)
+        return self._conn.execute(pg_sql)
+
+    def executemany(
+        self,
+        sql: str,
+        seq_of_params: Sequence[Sequence[Any] | Mapping[str, Any]],
+    ) -> psycopg.Cursor[dict[str, Any]]:
+        pg_sql = translate_qmark_to_percent_s(sql, escape_percent=True)
+        cur = self._conn.cursor()
+        cur.executemany(pg_sql, seq_of_params)
+        return cur
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+class _PostgresPool:
+    """Lightweight thread-safe connection pool for Psycopg 3 connections."""
+
+    def __init__(self, dsn: str, connect_timeout: int, max_size: int = 8) -> None:
+        self.dsn = dsn
+        self.connect_timeout = connect_timeout
+        self._pool: queue.LifoQueue[psycopg.Connection] = queue.LifoQueue(maxsize=max_size)
+
+    def _new_connection(self) -> psycopg.Connection:
+        return psycopg.connect(
+            self.dsn,
+            row_factory=dict_row,
+            connect_timeout=self.connect_timeout,
+            prepare_threshold=None,
+        )
+
+    def acquire(self) -> psycopg.Connection:
+        while True:
+            try:
+                conn = self._pool.get_nowait()
+            except queue.Empty:
+                return self._new_connection()
+
+            if conn.closed:
+                continue
+            try:
+                if conn.info.transaction_status != TransactionStatus.IDLE:
+                    conn.rollback()
+                return conn
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    def release(self, conn: psycopg.Connection) -> None:
+        if conn.closed:
+            return
+        try:
+            if conn.info.transaction_status != TransactionStatus.IDLE:
+                conn.rollback()
+            self._pool.put_nowait(conn)
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def close_all(self) -> None:
+        while True:
+            try:
+                conn = self._pool.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+_POOL_LOCK = threading.Lock()
+_POOLS: dict[tuple[str, int], _PostgresPool] = {}
+
+
+def _get_pg_pool() -> _PostgresPool:
+    settings = get_settings()
+    key = (settings.DATABASE_URL, settings.DATABASE_CONNECT_TIMEOUT)
+    with _POOL_LOCK:
+        pool = _POOLS.get(key)
+        if pool is None:
+            pool = _PostgresPool(
+                dsn=settings.DATABASE_URL,
+                connect_timeout=settings.DATABASE_CONNECT_TIMEOUT,
+            )
+            _POOLS[key] = pool
+        return pool
+
+
+def close_db_pool() -> None:
+    """Close all pooled PostgreSQL connections cleanly."""
+    with _POOL_LOCK:
+        pools = list(_POOLS.values())
+        _POOLS.clear()
+    for pool in pools:
+        pool.close_all()
 
 
 _SQLITE_DDL = """
@@ -219,8 +488,7 @@ def get_db_path() -> Path:
     return path
 
 
-def init_db() -> None:
-    """Create database tables if they do not exist."""
+def _init_sqlite_db() -> None:
     db_path = get_db_path()
     conn = sqlite3.connect(str(db_path), check_same_thread=False)
     try:
@@ -230,14 +498,56 @@ def init_db() -> None:
         conn.close()
 
 
+def init_db() -> None:
+    """Create database tables if they do not exist for the configured backend."""
+    if is_postgres():
+        from backend.database.pg_schema import POSTGRES_CORE_DDL_STATEMENTS
+
+        with get_conn() as conn:
+            for stmt in POSTGRES_CORE_DDL_STATEMENTS:
+                conn.execute(stmt)
+        logger.info("Initialized PostgreSQL schema (%s)", get_settings().redacted_database_target())
+        return
+
+    _init_sqlite_db()
+
+
 @contextmanager
-def get_conn() -> Iterator[sqlite3.Connection]:
-    """Yield a SQLite connection configured with dict-like Row access."""
+def get_conn() -> Iterator[Any]:
+    """
+    Yield a database connection configured with dict-like row access.
+
+    Uses PostgreSQL (Psycopg 3) when `DATABASE_URL` is configured, or falls back
+    to local SQLite when `DATABASE_URL` is empty. Commits on success and rolls
+    back on exception.
+    """
+    if is_postgres():
+        pool = _get_pg_pool()
+        raw_conn = pool.acquire()
+        wrapper = _PostgresConnectionWrapper(raw_conn)
+        try:
+            yield wrapper
+            raw_conn.commit()
+        except Exception:
+            try:
+                raw_conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            pool.release(raw_conn)
+        return
+
+    settings = get_settings()
     db_path = get_db_path()
-    conn = sqlite3.connect(str(db_path), timeout=15.0, check_same_thread=False)
+    conn = sqlite3.connect(
+        str(db_path),
+        timeout=float(settings.DATABASE_CONNECT_TIMEOUT),
+        check_same_thread=False,
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    conn.execute("PRAGMA busy_timeout = 15000;")
+    conn.execute(f"PRAGMA busy_timeout = {int(settings.DATABASE_CONNECT_TIMEOUT * 1000)};")
     try:
         yield conn
         conn.commit()
@@ -252,10 +562,12 @@ def dumps_json(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
-def loads_json(raw: str | None, default: Any) -> Any:
-    if not raw:
+def loads_json(raw: Any, default: Any) -> Any:
+    if raw is None or raw == "":
         return default
+    if isinstance(raw, (dict, list)):
+        return raw
     try:
         return json.loads(raw)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, TypeError):
         return default
